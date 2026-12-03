@@ -31,6 +31,7 @@ void DogsShutdown(void)
 
 static void UnsetDogAt(Dog *dogs, int count, int index)
 {
+	(void)count; /* only read by assert(), which NDEBUG removes */
 	assert(dogs != NULL);
 	assert(index >= 0 && index < count);
 	dogs[index].active = false;
@@ -38,6 +39,7 @@ static void UnsetDogAt(Dog *dogs, int count, int index)
 
 static void SetDogAt(Dog *dogs, int count, int index, Vector2 position, float runningSpeed)
 {
+	(void)count; /* only read by assert(), which NDEBUG removes */
 	assert(dogs != NULL);
 	assert(index >= 0 && index < count);
 	dogs[index].position = position;
