@@ -1,76 +1,93 @@
-# Raylib-Quickstart
-A simple cross platform template for setting up a project with the bleeding edge raylib code.
-Works with C or C++.
+# Dogflow
 
-## Supported Platforms
-Quickstart supports the main 3 desktop platforms:
-* Windows
-* Linux
-* MacOS
+A small arcade game written in C with [raylib](https://www.raylib.com/).
+Dogs fall from the sky — move the dog bed with your mouse to catch them before they hit the ground.
 
-# VSCode Users (all platforms)
-*Note* You must have a compiler toolchain installed in addition to vscode.
+## How to play
 
-* Download the quickstart
-* Rename the folder to your game name
-* Open the folder in VSCode
-* Press F5 to build
-* You are good to go
+Start a game from the main menu (**Play**). Dogs fall from the sky — catch them in the bed.
 
-# MacOS Users
-* CD into the build folder
-* run `./premake5.osx gmake2`
-* CD back to the root
-* run `make`
-* you are good to go
+| Input | Action |
+|-------|--------|
+| Mouse, or `←`/`→` (`A`/`D`) | Move the dog bed |
+| `Esc` / `P` | Pause / resume |
+| `↑`/`↓` + `Enter`, or mouse click | Choose menu items |
+| `R` | Restart from the game-over screen |
 
-# Output files
-The built code will be in the bin dir
+- Each dog you catch is worth **100 points**.
+- Each dog you miss costs **1 life**. You start with **3 lives** (max 5). The game ends when you run out.
+- Every **1000 points** a bone falls. Catch it for **+1 life**, or **+300 points** if your lives are already full.
+- Every **500 points** the **level** goes up: dogs spawn more often and fall faster.
+- Your best score is saved to `highscore.dat` and shown in the menu and HUD.
+- The game pauses automatically when the window loses focus.
 
-# Working directories and the resources folder
-The example uses a utility function from `path_utils.h` that will find the resources dir and set it as the current working directory. This is very useful when starting out. If you wish to manage your own working directory you can simply remove the call to the function and the header.
+Screens: main menu → How to Play → playing → pause menu (Resume / Restart / Main Menu) →
+game over (score, best score, level, time played; Play Again / Main Menu).
 
-# Changing to C++
-Simply rename `src/main.c` to `src/main.cpp` and re-run the steps above and do a clean build.
+Gameplay values (speeds, lives, points, difficulty curve) live in `src/defines.h`.
 
-# Using your own code
-Simply remove `src/main.c` and replace it with your code, and re-run the steps above and do a clean build.
+## Building
 
-# Building for other OpenGL targets
-If you need to build for a different OpenGL version than the default (OpenGL 3.3) you can specify an OpenGL version in your premake command line. Just modify the bat file or add the following to your command line
+### Quick build (macOS / Linux, raylib installed system-wide)
 
-## For OpenGL 1.1
-`--graphics=opengl11`
+Install raylib (`brew install raylib` on macOS), then from the project root:
 
-## For OpenGL 2.1
-`--graphics=opengl21`
+```sh
+# Release
+clang -std=c17 -O2 -DNDEBUG -isystem /opt/homebrew/include src/*.c \
+      -L/opt/homebrew/lib -lraylib -o dogflow
 
-## For OpenGL 4.3
-`--graphics=opengl43`
+# Debug: warnings as errors + sanitizers
+clang -std=c17 -g -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
+      -fsanitize=address,undefined -fno-omit-frame-pointer \
+      -isystem /opt/homebrew/include src/*.c \
+      -L/opt/homebrew/lib -lraylib -o dogflow
+```
 
-## For OpenGLES 2.0
-`--graphics=opengles2`
+On Linux, adjust the include/library paths (or use `pkg-config --cflags --libs raylib`).
 
-## For OpenGLES 3.0
-`--graphics=opengles3`
+### premake (raylib-quickstart)
 
-# License
-Copyright (c) 2020-2024 Jeffery Myers
+The project was started from [raylib-quickstart](https://github.com/raylib-extras/raylib-quickstart),
+which builds raylib from source with premake. Its `build/` folder is not committed; copy it from the
+quickstart, then:
 
-This software is provided "as-is", without any express or implied warranty. In no event 
-will the authors be held liable for any damages arising from the use of this software.
+```sh
+cd build
+./premake5.osx gmake2   # premake5 gmake2 on Linux, premake5.exe vs2022 on Windows
+cd ..
+make
+```
 
-Permission is granted to anyone to use this software for any purpose, including commercial 
-applications, and to alter it and redistribute it freely, subject to the following restrictions:
+Output goes to `bin/`.
 
-  1. The origin of this software must not be misrepresented; you must not claim that you 
-  wrote the original software. If you use this software in a product, an acknowledgment 
-  in the product documentation would be appreciated but is not required.
+### Running
 
-  2. Altered source versions must be plainly marked as such, and must not be misrepresented
-  as being the original software.
+Run the game **from the project root** — assets are loaded from `resources/` relative to the working directory:
 
-  3. This notice may not be removed or altered from any source distribution.
+```sh
+./dogflow
+```
 
+## Project structure
 
-https://www.youtube.com/watch?v=jWo3uzYbb7Y
+```
+src/
+  main.c          Window setup, main loop, module init/shutdown
+  game.c/.h       Screens (menu, help, playing, paused, game over), rules, difficulty, HUD
+  defines.h       Screen size, file paths and gameplay constants
+  dogs.c/.h       Falling dogs: fixed-size pool, spawn, update, draw
+  bone.c/.h       Bonus bone that grants extra lives
+  bed.c/.h        Mouse/keyboard-controlled bed and catch detection
+  score.c/.h      Score and lives
+  highscore.c/.h  Best score, saved to highscore.dat
+  menu.c/.h       Reusable keyboard + mouse menu widget
+  popup.c/.h      Floating "+100" / "LEVEL 2!" texts
+  gamestate.c/.h  Which screen is active
+resources/        Textures (dog sprite sheet, bone, bed)
+include/          Third-party helper headers
+CLAUDE.md         C coding guidelines for this project
+```
+
+Each module that draws owns its texture through `XxxInit()` / `XxxShutdown()`. Entity modules report
+what happened (e.g. dogs caught/missed), and `game.c` applies the game rules.

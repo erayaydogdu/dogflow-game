@@ -1,13 +1,13 @@
 #include "gamestate.h"
 
-GameState _state;
+static GameState s_state = GAME_STATE_MENU;
 
-GameState GetGameState()
+GameState GetGameState(void)
 {
-    return _state;
+	return s_state;
 }
 
 void SetGameState(GameState state)
 {
-    _state = state;
+	s_state = state;
 }

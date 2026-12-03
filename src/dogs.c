@@ -1,107 +1,143 @@
 #include "dogs.h"
 
-#include "defines.h"
-#include "score.h"
+#include <assert.h>
+#include <stddef.h>
+
 #include "bed.h"
-#include "gamestate.h"
+#include "defines.h"
 
-#include <math.h>
+/* Owned: loaded in DogsInit, released in DogsShutdown. */
+static Texture2D s_dogSprite;
 
-extern Texture2D _atlasDog;
-extern Texture2D _atlasDogSprite;
-extern void GameEnd(void);
-
-void UnsetDogAt(Dog* dogs,int i)
+bool DogsInit(void)
 {
-	if (i < 0 || i >= DOG_MAX_COUNT) return;
-	
-	dogs[i]._active = false;
-}
-
-void SetDogAt(Dog* dogs,int i, Vector2 position, float runSpeed)
-{
-	if (i < 0 || i >= DOG_MAX_COUNT) return;
-
-	dogs[i].position = position;
-	dogs[i].runningSpeed = runSpeed;
-	dogs[i]._active = true;
-	dogs[i].id = GetRandomValue(1,(DOG_SPRITE_COLUMN * DOG_SPRITE_ROW));
-}
-
-void DrawDogs(Dog* dogs)
-{
-    
-    for (int i = 0; i < DOG_MAX_COUNT; i++)
-    {
-        if (!dogs[i]._active) continue;
-
-        Vector2 position = dogs[i].position;
-        position.x -= DOG_SOURCE_WIDTH / 2;
-        position.y -= DOG_SOURCE_HEIGHT / 2;
-
-        int column = dogs[i].id % DOG_SPRITE_COLUMN;
-        int row = dogs[i].id / DOG_SPRITE_ROW;
-
-		Rectangle sourceDog = (Rectangle){column * DOG_SPRITE_ITEM_WIDTH,row * DOG_SPRITE_ITEM_HEIGHT,DOG_SPRITE_ITEM_WIDTH,DOG_SPRITE_ITEM_HEIGHT};
-		Rectangle destDog = (Rectangle){position.x,position.y,DOG_SOURCE_WIDTH,DOG_SOURCE_HEIGHT};
-
-        DrawTexturePro(_atlasDogSprite, sourceDog, destDog, (Vector2){0, 0},0, WHITE);
-    }
-}
-
-void SpawnDog(Dog* dogs)
-{
-	int availableIndex = -1;
-	for (int i = 0; i < DOG_MAX_COUNT; i++)
+	s_dogSprite = LoadTexture(DOG_SPRITE_PATH);
+	if (!IsTextureValid(s_dogSprite))
 	{
-		if (!dogs[i]._active)
+		TraceLog(LOG_ERROR, "Failed to load dog sprite: %s", DOG_SPRITE_PATH);
+		return false;
+	}
+	return true;
+}
+
+void DogsShutdown(void)
+{
+	if (IsTextureValid(s_dogSprite))
+	{
+		UnloadTexture(s_dogSprite);
+	}
+	s_dogSprite = (Texture2D){ 0 };
+}
+
+static void UnsetDogAt(Dog *dogs, int count, int index)
+{
+	assert(dogs != NULL);
+	assert(index >= 0 && index < count);
+	dogs[index].active = false;
+}
+
+static void SetDogAt(Dog *dogs, int count, int index, Vector2 position, float runningSpeed)
+{
+	assert(dogs != NULL);
+	assert(index >= 0 && index < count);
+	dogs[index].position = position;
+	dogs[index].runningSpeed = runningSpeed;
+	dogs[index].spriteIndex = GetRandomValue(0, DOG_SPRITE_COUNT - 1);
+	dogs[index].active = true;
+}
+
+static bool FindFreeDogIndex(const Dog *dogs, int count, int *outIndex)
+{
+	assert(dogs != NULL);
+	assert(outIndex != NULL);
+	for (int i = 0; i < count; i++)
+	{
+		if (!dogs[i].active)
 		{
-			availableIndex = i;
-			break;
+			*outIndex = i;
+			return true;
 		}
 	}
-
-	if (availableIndex==-1) return;
-
-	int runSpeed = GetRandomValue(RUN_SPEED_MIN,RUN_SPEED_MAX);
-	int posX = GetRandomValue(DOG_SOURCE_WIDTH / 2, SCREEN_WIDTH - (DOG_SOURCE_WIDTH / 2));
-
-	SetDogAt(dogs,availableIndex,(Vector2){posX, -DOG_SOURCE_HEIGHT}, runSpeed);
-	
+	return false;
 }
 
-void UpdateDogs(Dog* dogs)
+void ResetDogs(Dog *dogs, int count)
 {
-	for (int i = 0; i < DOG_MAX_COUNT; i++)
+	for (int i = 0; i < count; i++)
 	{
-		if(!dogs[i]._active) continue;
+		UnsetDogAt(dogs, count, i);
+	}
+}
 
-		if(dogs[i].position.y > SCREEN_HEIGHT + DOG_SOURCE_HEIGHT / 2)
+bool SpawnDog(Dog *dogs, int count, float extraSpeed)
+{
+	int index;
+	if (!FindFreeDogIndex(dogs, count, &index)) return false;
+
+	float runningSpeed = (float)GetRandomValue(RUN_SPEED_MIN, RUN_SPEED_MAX) + extraSpeed;
+	float x = (float)GetRandomValue(DOG_DRAW_WIDTH / 2, SCREEN_WIDTH - DOG_DRAW_WIDTH / 2);
+
+	SetDogAt(dogs, count, index, (Vector2){ x, -(float)DOG_DRAW_HEIGHT }, runningSpeed);
+	return true;
+}
+
+DogsUpdateResult UpdateDogs(Dog *dogs, int count, float deltaTime)
+{
+	assert(dogs != NULL);
+	DogsUpdateResult result = { 0 };
+
+	for (int i = 0; i < count; i++)
+	{
+		if (!dogs[i].active) continue;
+
+		if (dogs[i].position.y > SCREEN_HEIGHT + DOG_DRAW_HEIGHT / 2.0f)
 		{
-			UnsetDogAt(dogs,i);
-			
-			//calculate the points etc
-			if(!RemoveLives(1))
-			{
-				GameEnd();
-				return;
-			}
-			
+			UnsetDogAt(dogs, count, i);
+			result.missed++;
 			continue;
 		}
 
-		Vector2 bedPosition = GetBedPosition();
-		if(fabsf(dogs[i].position.x - bedPosition.x) < BED_SOURCE_WIDTH / 2 &&
-			fabsf(dogs[i].position.y - bedPosition.y) < BED_SOURCE_HEIGHT / 3)
+		if (IsCaughtByBed(dogs[i].position))
 		{
-			UnsetDogAt(dogs,i);
-			//get point or score etc
-			AddScore(POINT_PER_DOG);
-            
+			UnsetDogAt(dogs, count, i);
+			result.caught++;
 			continue;
 		}
 
-		float offset = dogs[i].runningSpeed * GetFrameTime();
-		dogs[i].position.y += offset;
+		dogs[i].position.y += dogs[i].runningSpeed * deltaTime;
+	}
+
+	return result;
+}
+
+static void DrawDog(const Dog *dog)
+{
+	int column = dog->spriteIndex % DOG_SPRITE_COLUMNS;
+	int row = dog->spriteIndex / DOG_SPRITE_COLUMNS;
+
+	Rectangle source = {
+		(float)(column * DOG_SPRITE_ITEM_WIDTH),
+		(float)(row * DOG_SPRITE_ITEM_HEIGHT),
+		(float)DOG_SPRITE_ITEM_WIDTH,
+		(float)DOG_SPRITE_ITEM_HEIGHT
+	};
+	Rectangle dest = {
+		dog->position.x - DOG_DRAW_WIDTH / 2.0f,
+		dog->position.y - DOG_DRAW_HEIGHT / 2.0f,
+		(float)DOG_DRAW_WIDTH,
+		(float)DOG_DRAW_HEIGHT
+	};
+	DrawTexturePro(s_dogSprite, source, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+}
+
+void DrawDogs(const Dog *dogs, int count)
+{
+	assert(dogs != NULL);
+	for (int i = 0; i < count; i++)
+	{
+		if (dogs[i].active)
+		{
+			DrawDog(&dogs[i]);
+		}
 	}
 }

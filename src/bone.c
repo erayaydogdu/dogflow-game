@@ -1,53 +1,92 @@
 #include "bone.h"
-#include "score.h"
+
+#include <assert.h>
+#include <stddef.h>
+
 #include "bed.h"
 #include "defines.h"
 
-#include <math.h>
+/* Owned: loaded in BoneInit, released in BoneShutdown. */
+static Texture2D s_boneTexture;
 
-extern Texture2D _atlasBone;
-
-void UnsetBone(Bone* bone)
+bool BoneInit(void)
 {
-    bone->_active = false;
-}
-void DrawBone(Bone* bone)
-{
-    if (!bone->_active) return;
-
-    Vector2 positionBone = bone->position;
-    positionBone.x -= DOG_SOURCE_WIDTH / 2;
-    positionBone.y -= DOG_SOURCE_HEIGHT / 2;
-
-    Rectangle sourceDogBone = (Rectangle){0,0,BONE_SOURCE_WIDTH,BONE_SOURCE_HEIGHT};
-    Rectangle destDogBone = (Rectangle){positionBone.x,positionBone.y,BONE_SOURCE_WIDTH / 2,BONE_SOURCE_HEIGHT / 2};
-
-    DrawTexturePro(_atlasBone, sourceDogBone, destDogBone, (Vector2){0, 0},0, WHITE);
+	s_boneTexture = LoadTexture(BONE_TEXTURE_PATH);
+	if (!IsTextureValid(s_boneTexture))
+	{
+		TraceLog(LOG_ERROR, "Failed to load bone texture: %s", BONE_TEXTURE_PATH);
+		return false;
+	}
+	return true;
 }
 
-void SpawnBone(Bone* bone)
+void BoneShutdown(void)
 {
-    int velocity = GetRandomValue(RUN_SPEED_MIN,RUN_SPEED_MAX);
-	int posX = GetRandomValue(DOG_SOURCE_WIDTH / 2, SCREEN_WIDTH - (DOG_SOURCE_WIDTH / 2));
-
-    bone->position = (Vector2){posX, -DOG_SOURCE_HEIGHT};
-	bone->velocity = velocity;
-	bone->_active = true;
-	bone->bonusLife = 1;
+	if (IsTextureValid(s_boneTexture))
+	{
+		UnloadTexture(s_boneTexture);
+	}
+	s_boneTexture = (Texture2D){ 0 };
 }
-void UpdateBone(Bone* bone)
+
+void ResetBone(Bone *bone)
 {
-    if(!bone->_active) return;
+	assert(bone != NULL);
+	bone->active = false;
+}
 
-    Vector2 bedPosition = GetBedPosition();
-    if(fabsf(bone->position.x - bedPosition.x) < BED_SOURCE_WIDTH / 2 &&
-        fabsf(bone->position.y - bedPosition.y) < BED_SOURCE_HEIGHT / 3)
-    {
-        UnsetBone(bone);
-        //get point or score etc
-        AddLives(bone->bonusLife);
-    }
+void SpawnBone(Bone *bone)
+{
+	assert(bone != NULL);
+	float x = (float)GetRandomValue(BONE_DRAW_WIDTH / 2, SCREEN_WIDTH - BONE_DRAW_WIDTH / 2);
 
-    float offset = bone->velocity * GetFrameTime();
-    bone->position.y += offset;
+	bone->position = (Vector2){ x, -(float)BONE_DRAW_HEIGHT };
+	bone->fallSpeed = (float)GetRandomValue(RUN_SPEED_MIN, RUN_SPEED_MAX);
+	bone->bonusLives = BONE_BONUS_LIVES;
+	bone->active = true;
+}
+
+int UpdateBone(Bone *bone, float deltaTime)
+{
+	assert(bone != NULL);
+	if (!bone->active) return 0;
+
+	if (IsCaughtByBed(bone->position))
+	{
+		ResetBone(bone);
+		return bone->bonusLives;
+	}
+
+	if (bone->position.y > SCREEN_HEIGHT + BONE_DRAW_HEIGHT / 2.0f)
+	{
+		ResetBone(bone);
+		return 0;
+	}
+
+	bone->position.y += bone->fallSpeed * deltaTime;
+	return 0;
+}
+
+void DrawBone(const Bone *bone)
+{
+	assert(bone != NULL);
+	if (!bone->active) return;
+
+	Rectangle source = { 0.0f, 0.0f, (float)BONE_SOURCE_WIDTH, (float)BONE_SOURCE_HEIGHT };
+	Rectangle dest = {
+		bone->position.x - BONE_DRAW_WIDTH / 2.0f,
+		bone->position.y - BONE_DRAW_HEIGHT / 2.0f,
+		(float)BONE_DRAW_WIDTH,
+		(float)BONE_DRAW_HEIGHT
+	};
+	DrawTexturePro(s_boneTexture, source, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+}
+
+void DrawBoneIcon(Vector2 center, float width)
+{
+	float height = width * (float)BONE_SOURCE_HEIGHT / (float)BONE_SOURCE_WIDTH;
+
+	Rectangle source = { 0.0f, 0.0f, (float)BONE_SOURCE_WIDTH, (float)BONE_SOURCE_HEIGHT };
+	Rectangle dest = { center.x - width / 2.0f, center.y - height / 2.0f, width, height };
+	DrawTexturePro(s_boneTexture, source, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
 }

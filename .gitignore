@@ -51,3 +51,5 @@ Makefile
 *.pc
 
 bin/Debug/
+# Saved high score
+highscore.dat

@@ -1,37 +1,42 @@
 #include "score.h"
-#include "raylib.h"
 
 #include "defines.h"
 
-int _score;
-int _lives;
+static int s_score = 0;
+static int s_lives = INITIAL_LIVES;
 
 int GetScore(void)
 {
-    return _score;
+	return s_score;
 }
+
 int GetLives(void)
 {
-    return _lives;
-}
-void AddScore(int score)
-{
-    _score += score;
-}
-void AddLives(int live)
-{
-    _lives += live;
+	return s_lives;
 }
 
-bool RemoveLives(int live)
+void AddScore(int points)
 {
-    _lives -= live;
+	s_score += points;
+}
 
-    return _lives > 0;
+void AddLives(int lives)
+{
+	s_lives += lives;
+	if (s_lives > MAX_LIVES)
+	{
+		s_lives = MAX_LIVES;
+	}
+}
+
+bool RemoveLives(int lives)
+{
+	s_lives -= lives;
+	return s_lives > 0;
 }
 
 void ResetScore(void)
 {
-    _lives = INITIAL_LIVES;
-    _score = 0;
+	s_lives = INITIAL_LIVES;
+	s_score = 0;
 }
